@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Jogo da Memória - 10 Fases Progressivas</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(145deg, #1a3c2c 0%, #0e2a1f 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Poppins', system-ui, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-wrapper {
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 64px;
+            padding: 20px;
+            backdrop-filter: blur(3px);
+            box-shadow: 0 20px 30px rgba(0, 0, 0, 0.4);
+        }
+
+        .game-panel {
+            background: #fff8ed;
+            border-radius: 48px;
+            padding: 20px 20px 30px;
+            text-align: center;
+            box-shadow: inset 0 1px 4px #fff3cf, 0 10px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            background: #2d4a2a;
+            padding: 10px 20px;
+            border-radius: 60px;
+            margin-bottom: 25px;
+            gap: 15px;
+            flex-wrap: wrap;
+            color: #f9eec1;
+        }
+
+        .level-box {
+            background: #ffd966;
+            padding: 6px 20px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 1.4rem;
+            color: #2c2b1f;
+        }
+
+        .moves-box, .pairs-box {
+            background: #1f2a1c;
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .message-area {
+            background: #e9dbbc;
+            padding: 8px 16px;
+            border-radius: 32px;
+            font-weight: bold;
+            color: #3a4427;
+            margin-top: 15px;
+        }
+
+        .grid-container {
+            display: grid;
+            justify-content: center;
+            gap: 12px;
+            margin: 20px auto;
+            transition: all 0.2s;
+        }
+
+        .card {
+            background: linear-gradient(145deg, #f9eec1, #f7e2b0);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 8px 12px rgba(0, 0, 0, 0.2);
+            aspect-ratio: 1 / 1;
+            transform: scale(1);
+        }
+
+        .card.flipped, .card.matched {
+            background: #bddb8a;
+            box-shadow: inset 0 0 0 3px #f7e05e, 0 4px 8px rgba(0,0,0,0.1);
+            transform: scale(0.98);
+        }
+
+        .card.matched {
+            background: #8fbc6e;
+            opacity: 0.85;
+            cursor: default;
+        }
+
+        .card:active:not(.flipped):not(.matched) {
+            transform: scale(0.96);
+        }
+
+        button {
+            background: #5f7c4b;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 1rem;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #2c3a21;
+            transition: 0.05s linear;
+            margin-top: 10px;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #2c3a21;
+        }
+
+        footer {
+            font-size: 0.7rem;
+            margin-top: 15px;
+            color: #cbba87;
+        }
+
+        @media (max-width: 550px) {
+            .card {
+                font-size: 1.6rem;
+            }
+            .grid-container {
+                gap: 8px;
+            }
+            .level-box {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-wrapper">
+        <div class="game-panel">
+            <div class="stats">
+                <div class="level-box">FASE <span id="levelNum">1</span>/10</div>
+                <div class="moves-box">🎯 Moves: <span id="moveCount">0</span></div>
+                <div class="pairs-box">✅ Pares: <span id="matchedPairs">0</span> / <span id="totalPairsSpan">0</span></div>
+            </div>
+            <div id="grid" class="grid-container"></div>
+            <div class="message-area" id="statusMsg">🌟 Clique nas cartas para formar pares!</div>
+            <button id="resetGameBtn">🔄 Reiniciar Jogo (Fase 1)</button>
+            <footer>✨ A cada fase +2 cartas. Ao vencer fase 10, reinicia fase 1 com posições totalmente novas!</footer>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // Configurações
+        const TOTAL_LEVELS = 10;
+        
+        // Quantidade de pares por fase: fase1 = 4 pares (8 cartas), fase2 = 5 pares (10), ... fase10 = 13 pares (26)
+        function getPairsPerLevel(level) {
+            return 3 + level;  // 4 a 13 pares
+        }
+        
+        // Base de ícones variados (emoji e símbolos)
+        const ICON_SET = [
+            "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵",
+            "🍎", "🍕", "🍔", "🍦", "🎈", "⭐", "🌙", "🌈", "⚽", "🏀", "🎮", "📚", "🎵", "🚗", "✈️",
+            "❤️", "💎", "🔔", "🐙", "🦋", "🌸", "🔥", "💧", "🍀", "🎲", "🏆", "🎨", "🔑"
+        ];
+        
+        // Estado global
+        let currentLevel = 1;
+        let cardsData = [];        // { id, icon, matched, flipped, element (opcional) }
+        let cardElements = [];
+        let lockBoard = false;
+        let moveCount = 0;
+        let matchedCount = 0;
+        let totalPairs = 0;
+        let firstIndex = null;
+        let secondIndex = null;
+        let timeoutId = null;
+        
+        // DOM elements
+        const gridContainer = document.getElementById('grid');
+        const levelNumSpan = document.getElementById('levelNum');
+        const moveCountSpan = document.getElementById('moveCount');
+        const matchedPairsSpan = document.getElementById('matchedPairs');
+        const totalPairsSpan = document.getElementById('totalPairsSpan');
+        const statusMsgDiv = document.getElementById('statusMsg');
+        const resetBtn = document.getElementById('resetGameBtn');
+        
+        // ========== GERAR NOVO DECK EMBARALHADO (POSIÇÕES ALEATÓRIAS A CADA CHAMADA) ==========
+        function generateShuffledCards(level) {
+            const pairsCount = getPairsPerLevel(level);
+            // Seleciona ícones únicos para cada par (não repetir dentro da mesma fase)
+            let iconsPool = [];
+            for (let i = 0; i < pairsCount; i++) {
+                let iconIndex = i % ICON_SET.length;
+                iconsPool.push(ICON_SET[iconIndex]);
+            }
+            // Cria deck com pares
+            let deck = [];
+            for (let i = 0; i < pairsCount; i++) {
+                deck.push({ id: i, icon: iconsPool[i], matched: false, flipped: false });
+                deck.push({ id: i, icon: iconsPool[i], matched: false, flipped: false });
+            }
+            // Embaralhamento Fisher-Yates garantido
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+        
+        // ========== RENDERIZA O GRID DINAMICAMENTE ==========
+        function renderGrid() {
+            gridContainer.innerHTML = '';
+            const totalCards = cardsData.length;
+            // Definir número de colunas para melhor visual
+            let columns = 4;
+            if (totalCards <= 8) columns = 4;
+            else if (totalCards <= 12) columns = 4;
+            else if (totalCards <= 16) columns = 4;
+            else if (totalCards <= 20) columns = 5;
+            else if (totalCards <= 24) columns = 6;
+            else columns = 6;
+            
+            gridContainer.style.display = 'grid';
+            gridContainer.style.gridTemplateColumns = `repeat(${columns}, minmax(70px, 100px))`;
+            
+            cardElements = [];
+            cardsData.forEach((card, idx) => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = 'card';
+                if (card.matched) cardDiv.classList.add('matched');
+                if (card.flipped) cardDiv.classList.add('flipped');
+                // Exibir ícone ou interrogação
+                cardDiv.innerHTML = (card.flipped || card.matched) ? card.icon : '?';
+                cardDiv.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    onCardClick(idx);
+                });
+                gridContainer.appendChild(cardDiv);
+                cardElements.push(cardDiv);
+            });
+        }
+        
+        // Atualiza somente as classes e textos das cartas (sem recriar o grid)
+        function updateCardsUI() {
+            if (!cardElements.length) return;
+            for (let i = 0; i < cardsData.length; i++) {
+                const card = cardsData[i];
+                const el = cardElements[i];
+                if (!el) continue;
+                const isVisible = card.flipped || card.matched;
+                el.innerHTML = isVisible ? card.icon : '?';
+                if (card.matched) {
+                    el.classList.add('matched');
+                    el.classList.remove('flipped');
+                } else if (card.flipped) {
+                    el.classList.add('flipped');
+                    el.classList.remove('matched');
+                } else {
+                    el.classList.remove('flipped', 'matched');
+                }
+            }
+        }
+        
+        // Atualiza contadores na tela
+        function updateStatsUI() {
+            moveCountSpan.innerText = moveCount;
+            matchedPairsSpan.innerText = matchedCount;
+            totalPairsSpan.innerText = totalPairs;
+            levelNumSpan.innerText = currentLevel;
+        }
+        
+        // Reseta estado temporário de seleção
+        function resetSelection() {
+            firstIndex = null;
+            secondIndex = null;
+            lockBoard = false;
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+        }
+        
+        // Verifica se a fase foi completada
+        function checkLevelComplete() {
+            if (matchedCount === totalPairs) {
+                if (currentLevel === TOTAL_LEVELS) {
+                    statusMsgDiv.innerHTML = "🏆 PARABÉNS! Você venceu todas as 10 fases! Recomeçando da fase 1 com novas posições... 🏆";
+                    // Reinicia do nível 1, mas com shuffle total
+                    currentLevel = 1;
+                    initLevel(currentLevel);
+                } else {
+                    statusMsgDiv.innerHTML = `✨ FASE ${currentLevel} COMPLETA! Avançando para fase ${currentLevel + 1}... ✨`;
+                    currentLevel++;
+                    initLevel(currentLevel);
+                }
+            }
+        }
+        
+        // Lógica ao clicar em uma carta
+        function onCardClick(clickedIdx) {
+            // Bloqueado ou já processando
+            if (lockBoard) return;
+            const clickedCard = cardsData[clickedIdx];
+            // Se já está combinada ou já está virada (flipped) e aguardando par, não pode clicar
+            if (clickedCard.matched) return;
+            if (clickedCard.flipped) return;
+            
+            // Se já temos duas cartas viradas (first e second) mas ainda não virou par, não permite clicar
+            if (firstIndex !== null && secondIndex !== null) return;
+            
+            // Se for a primeira carta
+            if (firstIndex === null) {
+                // Vira a carta
+                cardsData[clickedIdx].flipped = true;
+                updateCardsUI();
+                firstIndex = clickedIdx;
+                moveCount++;
+                updateStatsUI();
+                return;
+            }
+            
+            // Se estamos esperando o segundo clique e não é a mesma carta
+            if (firstIndex !== null && secondIndex === null && firstIndex !== clickedIdx) {
+                // Vira a segunda carta
+                cardsData[clickedIdx].flipped = true;
+                updateCardsUI();
+                secondIndex = clickedIdx;
+                moveCount++;
+                updateStatsUI();
+                
+                // Verifica match
+                const card1 = cardsData[firstIndex];
+                const card2 = cardsData[secondIndex];
+                const isMatch = (card1.icon === card2.icon);
+                
+                if (isMatch) {
+                    // Acertou
+                    card1.matched = true;
+                    card2.matched = true;
+                    card1.flipped = false;
+                    card2.flipped = false;
+                    matchedCount++;
+                    updateStatsUI();
+                    updateCardsUI();
+                    resetSelection();
+                    checkLevelComplete();
+                } else {
+                    // Errou: bloqueia e depois desvira
+                    lockBoard = true;
+                    timeoutId = setTimeout(() => {
+                        cardsData[firstIndex].flipped = false;
+                        cardsData[secondIndex].flipped = false;
+                        updateCardsUI();
+                        resetSelection();
+                    }, 700);
+                }
+                return;
+            }
+            
+            // Se clicou na mesma carta duas vezes seguidas, ignora
+            if (firstIndex !== null && secondIndex === null && firstIndex === clickedIdx) {
+                return;
+            }
+        }
+        
+        // Inicializa uma fase (limpa e gera novo tabuleiro)
+        function initLevel(level) {
+            // Limpa timers pendentes
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+            lockBoard = false;
+            firstIndex = null;
+            secondIndex = null;
+            
+            // Gera novo conjunto de cartas (embaralhado)
+            const newDeck = generateShuffledCards(level);
+            cardsData = newDeck;
+            totalPairs = getPairsPerLevel(level);
+            matchedCount = 0;
+            moveCount = 0;
+            
+            updateStatsUI();
+            renderGrid();    // recria grid e elementos
+            statusMsgDiv.innerHTML = `🔁 Fase ${level} · Encontre os ${totalPairs} pares!`;
+        }
+        
+        // Reinício completo (botão)
+        function resetGame() {
+            if (timeoutId) clearTimeout(timeoutId);
+            currentLevel = 1;
+            initLevel(1);
+            statusMsgDiv.innerHTML = "🔄 Jogo reiniciado! Nova disposição das cartas!";
+        }
+        
+        // Eventos
+        resetBtn.addEventListener('click', resetGame);
+        
+        // Inicia o jogo
+        initLevel(1);
+        
+        // Ajuste responsivo (re-renderiza se houver redimensionamento extremo)
+        window.addEventListener('resize', () => {
+            if (cardsData.length) renderGrid(); // recria mantendo dados
+        });
+    })();
+</script>
+</body>
+</html>
